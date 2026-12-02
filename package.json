@@ -1,1 +1,11 @@
-{"name":"optimar-software","private":true,"scripts":{"install:all":"npm --prefix server install && npm --prefix client install","server":"npm --prefix server start","client":"npm --prefix client run dev"}}
+{
+  "name": "optimar-software",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "build": "npm --prefix client run build",
+    "server": "npm --prefix server start",
+    "client": "npm --prefix client run dev",
+    "start": "npm --prefix server start"
+  }
+}

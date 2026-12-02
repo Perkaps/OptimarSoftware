@@ -1,0 +1,57 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Optimar Software · Panel</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font:15px Roboto,system-ui,sans-serif;background:#eef2f1;color:#14221f}
+header{background:linear-gradient(160deg,#2a9d8f,#1b6b61);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;font-weight:700}
+.w{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;padding:14px;max-width:1200px;margin:auto}
+@media(max-width:800px){.w{grid-template-columns:1fr}}
+.c{background:#fff;border-radius:16px;padding:14px;box-shadow:0 1px 4px #0002;margin-bottom:14px}
+#map{height:460px;border-radius:12px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;border-bottom:1px solid #d9e3e0;font-size:13px}
+.on{color:#1e8e4e;font-weight:700}.off{color:#8a9a96}
+button{background:#1b6b61;color:#fff;border:0;border-radius:10px;padding:8px 12px;font:inherit;cursor:pointer}
+input{padding:10px;border:1px solid #b9c7c3;border-radius:10px;margin:4px;font:inherit}
+.al{border-left:4px solid #d4402f;padding:4px 8px;margin:6px 0;font-size:13px}
+#lg{max-width:320px;margin:80px auto;text-align:center}
+</style></head><body>
+<header><span>Optimar Software · Panel de la empresa</span><span id="who"></span></header>
+<div id="lg" class="c"><h3>Entrar al panel</h3><input id="u" placeholder="Usuario"><input id="p" type="password" placeholder="Clave"><br><button onclick="login()">Entrar</button><p id="e" style="color:#d4402f"></p></div>
+<div class="w" id="pn" hidden>
+ <div class="c"><div id="map"></div></div>
+ <div><div class="c"><b>Choferes</b><table id="t"></table></div><div class="c"><b>Alertas de seguridad</b><div id="a"></div></div><div class="c"><b>Asignar entrega</b><br><select id="ch"></select><input id="og" placeholder="Recoger en"><input id="ds" placeholder="Entregar en"><input id="ct" placeholder="Contenedor"><button onclick="asignar()">Asignar</button></div></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+let tk=sessionStorage.tk||'',map,mk={};
+const H=()=>({Authorization:'Bearer '+tk,'Content-Type':'application/json'});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function login(){
+ const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:u.value,password:p.value,deviceId:'panel'})}),d=await r.json();
+ if(!r.ok||d.role!=='admin')return e.textContent=d.error||'Solo administradores';
+ tk=sessionStorage.tk=d.token;sessionStorage.nm=d.name;init()}
+function init(){
+ lg.hidden=true;pn.hidden=false;who.textContent='Hola, '+(sessionStorage.nm||'');
+ map=L.map('map').setView([-12.05,-77.05],11);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+ refresh();setInterval(refresh,10000)}
+async function refresh(){
+ const r=await fetch('/api/panel',{headers:H()});
+ if(r.status===401){sessionStorage.clear();return location.reload()}
+ const d=await r.json(),pts=[];if(!ch.options.length)ch.innerHTML=d.choferes.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+ t.innerHTML='<tr><th>Chofer</th><th>Estado</th><th>Último dato</th><th>IP / equipo</th><th></th></tr>'+d.choferes.map(c=>{
+  const l=c.loc;
+  if(l&&l.lat!=null){const ll=[l.lat,l.lng];pts.push(ll);
+   if(mk[c.id])mk[c.id].setLatLng(ll);else mk[c.id]=L.marker(ll).addTo(map);
+   mk[c.id].bindPopup(`<b>${esc(c.name)}</b><br>${esc(c.plate)}`)}
+  return `<tr><td>${esc(c.name)}<br><small>${esc(c.plate)}</small></td><td class="${c.activo?'on':'off'}">${c.activo?'En línea':'Sin sesión'}</td>
+  <td>${l?new Date(l.recibido).toLocaleTimeString('es-PE')+'<br><small>'+esc(l.event)+'</small>':'—'}</td>
+  <td>${l?esc(l.ip)+'<br><small>'+esc(l.device?.plat)+' · 🔋'+esc(l.device?.bat??'?')+'%</small>':'—'}</td>
+  <td><button onclick="lib('${esc(c.id)}')">Liberar</button></td></tr>`}).join('');
+ if(pts.length&&!map._fit){map.fitBounds(pts,{maxZoom:14,padding:[40,40]});map._fit=1}
+ a.innerHTML=d.seguridad.map(x=>`<div class="al"><b>${esc(x.name)}</b> · ${new Date(x.at).toLocaleTimeString('es-PE')}<br>${esc(x.msg)} (IP ${esc(x.ip)})</div>`).join('')||'<small>Sin alertas</small>'}
+async function asignar(){if(!og.value||!ds.value)return;await fetch('/api/panel/entregas',{method:'POST',headers:H(),body:JSON.stringify({chofer:ch.value,origen:og.value,destino:ds.value,contenedor:ct.value})});og.value=ds.value=ct.value='';refresh()}
+async function lib(id){await fetch('/api/panel/liberar/'+id,{method:'POST',headers:H()});refresh()}
+if(tk)init();
+</script></body></html>
